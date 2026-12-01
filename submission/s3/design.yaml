@@ -1,0 +1,63 @@
+# Section 3 · machine-readable half of the design. The checker recomputes every number here.
+# Ứng dụng: phân loại ảnh kiện hàng LogiX-VN (cùng ResNet-18 đã đo ở S1).
+app:
+  name: "LogiX-VN parcel classifier"
+  one_line: "Camera tai tram phan loai gui anh kien hang, dich vu tra ve nhan de bang chuyen re huong"
+load:
+  peak_rps: 200          # GIẢ ĐỊNH: ~100 trạm × ~2 ảnh/s lúc cao điểm
+  peak_to_avg: 3
+  slo_p95_ms: 200
+  assumption_why: "100 tram phan loai x ~2 kien/s moi tram vao gio cao diem; trung binh ca ngay thap hon ~3 lan"
+tiers:
+  - name: "gateway-preprocess"      # nhận ảnh, decode, kiểm tra, xếp vào hàng đợi
+    kind: Deployment
+    bound: cpu
+    load_share: 1.0
+    per_replica_rps: 80             # GIẢ ĐỊNH, cần đo: 1 pod 4 vCPU, Python decode
+    target_util: 0.7
+    replicas_peak: 4                # ceil(200*1.0 / (80*0.7)) = 4
+    replicas_min: 2
+    latency_s: 0.03
+    in_flight: 6                    # 200 * 0.03
+    cold_start_s: 10
+    scale_signal: cpu
+    gpu: {type: none, per_replica: 0, sharing: none}
+  - name: "classifier"              # ResNet-18 fp16, batch động
+    kind: Deployment
+    bound: gpu
+    load_share: 1.0
+    per_replica_rps: 24101.8        # X_gpu từ results/s1.json (batch 256)
+    target_util: 0.5
+    replicas_peak: 1                # ceil(200 / (24101.8*0.5)) = 1
+    replicas_min: 1
+    latency_s: 0.05                 # chờ gom batch + p95 ~9 ms (S1) + mạng
+    in_flight: 10                   # 200 * 0.05
+    cold_start_s: 45                # GIẢ ĐỊNH: kéo image + CUDA init + nạp weights (T_cold S1 = 0.19 s chỉ là phần model)
+    scale_signal: queue_depth
+    gpu: {type: T4, per_replica: 1, sharing: time-slicing}
+  - name: "result-writer"           # ghi nhãn vào DB/WMS, IO-bound
+    kind: Deployment
+    bound: io
+    load_share: 1.0
+    per_replica_rps: 400            # GIẢ ĐỊNH: async, mỗi lời gọi ~60 ms như W3 ở S2
+    target_util: 0.7
+    replicas_peak: 1                # ceil(200 / (400*0.7)) = 1
+    replicas_min: 1
+    latency_s: 0.06
+    in_flight: 12                   # 200 * 0.06
+    cold_start_s: 5
+    scale_signal: queue_depth
+    gpu: {type: none, per_replica: 0, sharing: none}
+evidence:             # CHÉP ĐÚNG từ results/s1.json và results/s2.json của bạn
+  from_s1: {X_gpu_img_s: 24101.804382769624, T_cold_s: 0.1924829699999009}
+  from_s2: {queue_policy_p95_wait_s: 1, cpu_policy_p95_wait_s: 110}   # <-- THAY bằng số trong results/s2.json
+cost:
+  gpu_hour_usd: 0.35            # GCP T4 on-demand
+  gpu_hours_per_day_min: 24     # 1 GPU chạy cả ngày
+  gpu_hours_per_day_peak: 24
+  usd_per_1k_requests: 0.00146  # 24*0.35 / (200/3 rps * 86400 / 1000)
+failure_modes:
+  - {what: "Anh mo/choi sang do camera ban hoac den hong o mot tram", detect: "ty le confidence < 0.6 theo tung tram tang dot bien", respond: "danh dau tram, chuyen kien sang kiem tra thu cong, bao bao tri"}
+  - {what: "Burst luc doi ca: hang doi tang nhanh hon cold start cua pod GPU moi", detect: "queue_depth va p95 wait vuot SLO 2 lan lien tiep", respond: "giu san 1 replica du phong (warm), scale theo queue_depth, tam ha batch de giam latency"}
+  - {what: "Loai nhan/kien moi lam phan phoi anh lech (data drift)", detect: "phan bo lop du doan lech so voi tuan truoc, ty le sua tay tang", respond: "thu thap anh bi sua tay, retrain, canary model moi tren 5% tram"}
+  - {what: "GPU node loi (Xid/ECC) hoac pod OOM", detect: "DCGM Xid errors, pod restart, readinessProbe fail", respond: "pod bi rut khoi Service, scheduler dua len node khac; fallback tam sang CPU inference cham hon"}

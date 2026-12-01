@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: parcel-classifier
+  labels: {app: parcel-classifier}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: parcel-classifier}
+  template:
+    metadata:
+      labels: {app: parcel-classifier}
+    spec:
+      nodeSelector:
+        cloud.google.com/gke-accelerator: nvidia-tesla-t4
+      containers:
+        - name: classifier
+          image: registry.example.com/logix/parcel-classifier:1.0
+          ports: [{containerPort: 8080}]
+          resources:
+            requests: {cpu: "2", memory: 4Gi}
+            limits: {nvidia.com/gpu: 1, memory: 6Gi}
+          readinessProbe:            # chỉ Ready khi weights đã nạp và đã chạy 1 batch warm-up
+            httpGet: {path: /ready, port: 8080}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 10
+          startupProbe:
+            httpGet: {path: /ready, port: 8080}
+            periodSeconds: 5
+            failureThreshold: 24     # cho phép cold start tối đa ~120 s
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: parcel-classifier
+spec:
+  selector: {app: parcel-classifier}
+  ports: [{port: 80, targetPort: 8080}]

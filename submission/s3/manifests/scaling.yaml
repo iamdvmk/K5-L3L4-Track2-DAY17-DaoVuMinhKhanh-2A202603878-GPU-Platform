@@ -1,0 +1,30 @@
+# Scale classifier theo độ dài hàng đợi (KEDA), không theo CPU
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: parcel-classifier-queue
+spec:
+  scaleTargetRef: {name: parcel-classifier}
+  minReplicaCount: 1
+  maxReplicaCount: 4
+  cooldownPeriod: 120
+  triggers:
+    - type: redis
+      metadata:
+        address: redis.logix.svc:6379
+        listName: parcel-images
+        listLength: "500"
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: gateway-preprocess
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: gateway-preprocess}
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 70}

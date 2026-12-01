@@ -23,9 +23,9 @@ import torchvision
 from lab.common import DATA
 
 IMAGE_SIZE = 64          # the camera crop size used at the sorting station
-BATCH_SIZE = 32
+BATCH_SIZE = 16
 INFER_BATCH = 256
-NUM_WORKERS = 0
+NUM_WORKERS = 2
 MEAN, STD = (0.491, 0.482, 0.447), (0.247, 0.243, 0.262)
 
 

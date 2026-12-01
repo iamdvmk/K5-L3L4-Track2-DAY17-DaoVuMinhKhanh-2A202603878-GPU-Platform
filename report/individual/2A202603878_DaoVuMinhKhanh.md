@@ -21,10 +21,10 @@ Checkpoint: CP1–CP5 đã có đủ bằng chứng · grade 66–67/67 · phầ
 
 Giới hạn bằng chứng
 
-số đo trên Colab có dao động (cùng code infer mà đo được 20.4k và 24.1k)
-S1 đo lại từ đầu khi đổi máy
-per_replica_rps của gateway và result-writer, cùng cold_start_s 45 s của pod, là giả định chưa đo
-tải 200 rps là giả định
+- số đo trên Colab có dao động (cùng code infer mà đo được 20.4k và 24.1k)
+- S1 đo lại từ đầu khi đổi máy
+- per_replica_rps của gateway và result-writer, cùng cold_start_s 45 s của pod, là giả định chưa đo
+- tải 200 rps là giả định
 
 ## 3. Kết quả và bằng chứng
 

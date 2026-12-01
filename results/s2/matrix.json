@@ -1,0 +1,35 @@
+{
+  "n": 8,
+  "seconds": {
+    "w1/sequential": 1.5570774999796413,
+    "w1/threads": 1.5620821999618784,
+    "w1/processes": 0.7403230000054464,
+    "w1/async": 1.6297689999919385,
+    "w2/sequential": 1.3571295000147074,
+    "w2/threads": 0.2074012999655679,
+    "w2/processes": 0.5386426000040956,
+    "w2/async": 1.374553499976173,
+    "w3/sequential": 6.5812878999859095,
+    "w3/threads": 0.8337492999853566,
+    "w3/processes": 1.2294659000472166,
+    "w3/async": 0.8052130999858491
+  },
+  "time": 1796137107.67934,
+  "fingerprint": {
+    "python": "3.14.10",
+    "os": "Windows 11",
+    "machine": "AMD64",
+    "cpu_count": 16,
+    "node_hash": "6c525a1ce197",
+    "time": 1796137107.7151027,
+    "nvidia_smi": {
+      "name": "NVIDIA GeForce RTX 5060",
+      "driver": "610.47",
+      "memory": "8151 MiB",
+      "uuid_hash": "4c2e887495ad"
+    },
+    "torch": null
+  },
+  "predictions_sha": "6ab8bcf5f5771a8a",
+  "predictions_mtime": 1796136426.4804118
+}

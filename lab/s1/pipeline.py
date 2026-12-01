@@ -19,8 +19,6 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 import torchvision
-import torchvision.transforms as T
-from PIL import Image
 
 from lab.common import DATA
 
@@ -32,21 +30,36 @@ MEAN, STD = (0.491, 0.482, 0.447), (0.247, 0.243, 0.262)
 
 
 class ParcelImages(torch.utils.data.Dataset):
+    """Raw uint8 32x32 HWC; resize + normalize happen on the GPU inside the model."""
     def __init__(self, split: str):
         d = np.load(DATA / "cifar10k.npz")
-        self.x, self.y = d[f"x_{split}"], d[f"y_{split}"]
-        self.tf = T.Compose([T.ToTensor(), T.Normalize(MEAN, STD)])
+        self.x = torch.from_numpy(d[f"x_{split}"])
+        self.y = torch.from_numpy(d[f"y_{split}"]).long()
 
     def __len__(self):
         return len(self.y)
 
     def __getitem__(self, i):
-        img = Image.fromarray(self.x[i]).resize((IMAGE_SIZE, IMAGE_SIZE), Image.BILINEAR)
-        return self.tf(img), int(self.y[i])
+        return self.x[i], self.y[i]
+
+
+class ParcelNet(torchvision.models.ResNet):
+    """ResNet-18 taking uint8 NHWC, preprocessing on device. Same state_dict keys as resnet18."""
+    def __init__(self):
+        super().__init__(torchvision.models.resnet.BasicBlock, [2, 2, 2, 2], num_classes=10)
+        self.register_buffer("mean", torch.tensor(MEAN).view(1, 3, 1, 1) * 255, persistent=False)
+        self.register_buffer("std", torch.tensor(STD).view(1, 3, 1, 1) * 255, persistent=False)
+
+    def forward(self, x):
+        if x.dtype == torch.uint8:
+            x = x.permute(0, 3, 1, 2).float()
+            x = F.interpolate(x, size=(IMAGE_SIZE, IMAGE_SIZE), mode="bilinear", align_corners=False)
+            x = (x - self.mean) / self.std
+        return super().forward(x)
 
 
 def build_model() -> torch.nn.Module:
-    return torchvision.models.resnet18(num_classes=10)
+    return ParcelNet()
 
 
 def make_optimizer(model):
@@ -67,7 +80,7 @@ def train_one_epoch(model, opt, loader, device) -> list[float]:
     model.train()
     losses = []
     for step, (x, y) in enumerate(loader):
-        x, y = x.to(device), y.to(device)
+        x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
         loss = F.cross_entropy(model(x), y)
         opt.zero_grad()
         loss.backward()

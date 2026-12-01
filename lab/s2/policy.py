@@ -58,7 +58,22 @@ def policy_queue(obs: Obs, mem: dict) -> int:
       * a burst that lasts less than one cold start
       * scaling down too eagerly, then paying the cold start again
     """
-    raise NotImplementedError("TODO: section 2, stage 6")
+        # 1) tốc độ đến ≈ việc vừa phục vụ + mức tăng của hàng đợi trong 1 khoảng quyết định
+    prev = mem.get("waiting", obs.waiting)
+    mem["waiting"] = obs.waiting
+    arrival = max(0.0, obs.running + (obs.waiting - prev) / DECIDE_EVERY)
+    # 2) xả backlog trong H giây; H gắn với cold start vì worker mới cần cold_s mới giúp được
+    horizon = max(DECIDE_EVERY, 0.5 * obs.cold_s)
+    headroom = 1.2
+    need = math.ceil(headroom * (arrival + obs.waiting / horizon) / obs.capacity) if (arrival or obs.waiting) else MIN_WORKERS
+    # 3) không giảm vội: giữ mức cao nhất trong ~nửa cold start, tránh trả cold start lần nữa
+    current = obs.ready + obs.starting
+    hist = mem.setdefault("recs", [])
+    hist.append((obs.t, need))
+    mem["recs"] = hist = [(t, d) for t, d in hist if obs.t - t <= 0.5 * obs.cold_s]
+    if need < current:
+        need = max(d for _, d in hist)
+    return need
 
 
 POLICIES = {"cpu": policy_cpu, "queue": policy_queue}
